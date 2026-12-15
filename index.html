@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sales & Revenue Analysis Dashboard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light;--bg:#edf1f7;--card:#fff;--ink:#14213d;--mute:#5d6b85;--line:#d8dfeb;--acc:#1d5fd6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1625;--card:#18223a;--ink:#e8edf7;--mute:#9aa8c4;--line:#2b3856;--acc:#6b9cff}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1625;--card:#18223a;--ink:#e8edf7;--mute:#9aa8c4;--line:#2b3856;--acc:#6b9cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Manrope,system-ui,sans-serif}
+.wrap{max-width:1200px;margin:auto;padding:20px}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:24px;font-weight:800}
+h2{margin:0 0 10px;font-size:15px}
+p{margin:0;color:var(--mute)}
+button,select,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 12px;cursor:pointer}
+.btn{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+aside h2{margin-top:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{padding:3px 10px;font-size:13px}
+.chips button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--card)}
+.range{display:flex;gap:6px}.range select{flex:1;min-width:0;padding:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpis b{display:block;font-size:22px;font-weight:800;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.wide{grid-column:1/-1}
+.chart{position:relative;height:250px}
+ul{margin:0;padding-left:18px}
+#msg{margin-top:8px}
+@media(max-width:760px){.layout,.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>Sales & Revenue Analysis</h1><p id="source">Showing sample data</p></div>
+  <label class="btn">Import Excel or CSV<input id="file" type="file" accept=".csv,.xlsx,.xls" hidden></label>
+</header>
+<p id="msg" role="status"></p>
+<div class="layout">
+  <aside class="card">
+    <button id="reset">Clear all filters</button>
+    <h2>Months</h2><div class="range"><select id="from" aria-label="From month"></select><select id="to" aria-label="To month"></select></div>
+    <h2>Region</h2><div class="chips" id="region"></div>
+    <h2>Category</h2><div class="chips" id="category"></div>
+    <h2>Product</h2><div class="chips" id="product"></div>
+  </aside>
+  <main>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid">
+      <section class="card wide"><h2>Revenue trend by month</h2><div class="chart"><canvas id="trend"></canvas></div></section>
+      <section class="card"><h2>Top products by revenue</h2><div class="chart"><canvas id="top"></canvas></div></section>
+      <section class="card"><h2>Revenue share by region</h2><div class="chart"><canvas id="reg"></canvas></div></section>
+      <section class="card"><h2>Revenue by category</h2><div class="chart"><canvas id="cat"></canvas></div></section>
+      <section class="card"><h2>Business insights</h2><ul id="insights"></ul></section>
+    </div>
+  </main>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const SAMPLE=`Date,Product,Category,Region,Quantity,Unit Price,Revenue
+2026-01-01,Headphones,Accessories,North,6,1500,9000
+2026-01-04,Laptop,Electronics,West,6,48000,288000
+2026-01-06,Keyboard,Accessories,East,3,900,2700
+2026-01-06,Monitor,Electronics,East,5,9500,47500
+2026-01-08,Laptop,Electronics,North,6,48000,288000
+2026-01-09,Desk,Furniture,West,6,7800,46800
+2026-01-10,Monitor,Electronics,East,5,9500,47500
+2026-01-12,Headphones,Accessories,South,3,1500,4500
+2026-01-12,Laptop,Electronics,East,5,48000,240000
+2026-01-12,Monitor,Electronics,South,3,9500,28500
+2026-01-12,Phone,Electronics,East,1,18000,18000
+2026-01-13,Desk,Furniture,South,2,7800,15600
+2026-01-13,Phone,Electronics,East,1,18000,18000
+2026-01-14,Desk,Furniture,North,5,7800,39000
+2026-01-16,Office Chair,Furniture,South,4,5200,20800
+2026-01-17,Desk,Furniture,West,4,7800,31200
+2026-01-19,Laptop,Electronics,East,1,48000,48000
+2026-01-19,Laptop,Electronics,West,1,48000,48000
+2026-01-21,Desk,Furniture,North,2,7800,15600
+2026-01-21,Monitor,Electronics,South,2,9500,19000
+2026-01-21,Office Chair,Furniture,South,2,5200,10400
+2026-01-22,Phone,Electronics,North,6,18000,108000
+2026-01-24,Headphones,Accessories,South,2,1500,3000
+2026-01-24,Keyboard,Accessories,South,6,900,5400
+2026-01-26,Keyboard,Accessories,South,2,900,1800
+2026-01-26,Office Chair,Furniture,West,1,5200,5200
+2026-01-26,Phone,Electronics,West,1,18000,18000
+2026-01-26,Phone,Electronics,West,5,18000,90000
+2026-01-27,Monitor,Electronics,West,6,9500,57000
+2026-01-28,Phone,Electronics,West,1,18000,18000
+2026-01-29,Keyboard,Accessories,East,2,900,1800
+2026-01-29,Laptop,Electronics,East,2,48000,96000
+2026-02-01,Headphones,Accessories,West,3,1500,4500
+2026-02-01,Keyboard,Accessories,East,5,900,4500
+2026-02-01,Monitor,Electronics,South,2,9500,19000
+2026-02-01,Office Chair,Furniture,East,3,5200,15600
+2026-02-01,Office Chair,Furniture,North,6,5200,31200
+2026-02-01,Phone,Electronics,South,1,18000,18000
+2026-02-02,Headphones,Accessories,West,3,1500,4500
+2026-02-03,Office Chair,Furniture,East,6,5200,31200
+2026-02-04,Laptop,Electronics,East,4,48000,192000
+2026-02-04,Phone,Electronics,South,4,18000,72000
+2026-02-05,Desk,Furniture,North,1,7800,7800
+2026-02-07,Desk,Furniture,South,5,7800,39000
+2026-02-07,Headphones,Accessories,East,5,1500,7500
+2026-02-08,Keyboard,Accessories,South,1,900,900
+2026-02-08,Phone,Electronics,East,5,18000,90000
+2026-02-09,Desk,Furniture,East,5,7800,39000
+2026-02-09,Desk,Furniture,West,5,7800,39000
+2026-02-09,Headphones,Accessories,North,6,1500,9000
+2026-02-09,Keyboard,Accessories,North,2,900,1800
+2026-02-10,Keyboard,Accessories,East,2,900,1800
+2026-02-11,Monitor,Electronics,South,4,9500,38000
+2026-02-11,Phone,Electronics,East,4,18000,72000
+2026-02-13,Keyboard,Accessories,South,5,900,4500
+2026-02-13,Phone,Electronics,East,1,18000,18000
+2026-02-14,Desk,Furniture,East,6,7800,46800
+2026-02-14,Laptop,Electronics,East,6,48000,288000
+2026-02-15,Keyboard,Accessories,North,5,900,4500
+2026-02-15,Monitor,Electronics,South,1,9500,9500
+2026-02-20,Office Chair,Furniture,East,2,5200,10400
+2026-02-22,Keyboard,Accessories,South,5,900,4500
+2026-02-23,Headphones,Accessories,East,6,1500,9000
+2026-02-23,Headphones,Accessories,West,4,1500,6000
+2026-02-23,Laptop,Electronics,North,3,48000,144000
+2026-02-23,Laptop,Electronics,West,3,48000,144000
+2026-02-24,Keyboard,Accessories,South,1,900,900
+2026-02-25,Keyboard,Accessories,West,4,900,3600
+2026-02-25,Laptop,Electronics,North,1,48000,48000
+2026-02-27,Laptop,Electronics,North,1,48000,48000
+2026-02-27,Laptop,Electronics,North,2,48000,96000
+2026-03-03,Desk,Furniture,South,3,7800,23400
+2026-03-03,Keyboard,Accessories,North,1,900,900
+2026-03-03,Phone,Electronics,South,6,18000,108000
+2026-03-03,Phone,Electronics,South,6,18000,108000
+2026-03-04,Desk,Furniture,North,2,7800,15600
+2026-03-04,Desk,Furniture,North,3,7800,23400
+2026-03-05,Phone,Electronics,West,6,18000,108000
+2026-03-06,Phone,Electronics,South,5,18000,90000
+2026-03-08,Desk,Furniture,North,4,7800,31200
+2026-03-09,Laptop,Electronics,South,1,48000,48000
+2026-03-10,Monitor,Electronics,South,4,9500,38000
+2026-03-12,Headphones,Accessories,East,1,1500,1500
+2026-03-13,Keyboard,Accessories,West,5,900,4500
+2026-03-14,Headphones,Accessories,South,1,1500,1500
+2026-03-15,Monitor,Electronics,East,2,9500,19000
+2026-03-18,Monitor,Electronics,West,6,9500,57000
+2026-03-19,Headphones,Accessories,South,4,1500,6000
+2026-03-19,Keyboard,Accessories,North,2,900,1800
+2026-03-19,Keyboard,Accessories,South,4,900,3600
+2026-03-19,Laptop,Electronics,South,2,48000,96000
+2026-03-21,Phone,Electronics,South,5,18000,90000
+2026-03-22,Headphones,Accessories,South,1,1500,1500
+2026-03-23,Phone,Electronics,South,2,18000,36000
+2026-03-23,Phone,Electronics,South,4,18000,72000
+2026-03-24,Keyboard,Accessories,South,1,900,900
+2026-03-24,Monitor,Electronics,South,1,9500,9500
+2026-03-24,Office Chair,Furniture,West,2,5200,10400
+2026-03-24,Office Chair,Furniture,West,4,5200,20800
+2026-03-25,Phone,Electronics,South,1,18000,18000
+2026-03-30,Phone,Electronics,West,4,18000,72000
+2026-04-02,Headphones,Accessories,North,5,1500,7500
+2026-04-04,Keyboard,Accessories,South,1,900,900
+2026-04-04,Keyboard,Accessories,South,2,900,1800
+2026-04-05,Headphones,Accessories,North,4,1500,6000
+2026-04-06,Phone,Electronics,East,4,18000,72000
+2026-04-07,Monitor,Electronics,East,1,9500,9500
+2026-04-08,Monitor,Electronics,South,1,9500,9500
+2026-04-08,Phone,Electronics,West,6,18000,108000
+2026-04-09,Laptop,Electronics,South,5,48000,240000
+2026-04-09,Monitor,Electronics,East,3,9500,28500
+2026-04-09,Phone,Electronics,South,1,18000,18000
+2026-04-10,Desk,Furniture,East,2,7800,15600
+2026-04-10,Desk,Furniture,South,2,7800,15600
+2026-04-10,Laptop,Electronics,West,3,48000,144000
+2026-04-11,Monitor,Electronics,East,5,9500,47500
+2026-04-12,Laptop,Electronics,West,3,48000,144000
+2026-04-12,Monitor,Electronics,South,2,9500,19000
+2026-04-14,Laptop,Electronics,East,6,48000,288000
+2026-04-14,Monitor,Electronics,North,6,9500,57000
+2026-04-15,Headphones,Accessories,West,5,1500,7500
+2026-04-15,Monitor,Electronics,West,1,9500,9500
+2026-04-15,Office Chair,Furniture,South,1,5200,5200
+2026-04-17,Keyboard,Accessories,South,4,900,3600
+2026-04-18,Headphones,Accessories,North,3,1500,4500
+2026-04-20,Laptop,Electronics,East,1,48000,48000
+2026-04-22,Desk,Furniture,South,3,7800,23400
+2026-04-23,Office Chair,Furniture,East,1,5200,5200
+2026-04-25,Keyboard,Accessories,West,5,900,4500
+2026-04-27,Headphones,Accessories,North,1,1500,1500
+2026-04-27,Headphones,Accessories,North,2,1500,3000
+2026-04-27,Office Chair,Furniture,North,4,5200,20800
+2026-04-27,Phone,Electronics,East,5,18000,90000
+2026-04-29,Desk,Furniture,North,4,7800,31200
+2026-04-29,Headphones,Accessories,East,4,1500,6000
+2026-04-29,Office Chair,Furniture,East,1,5200,5200
+2026-04-29,Office Chair,Furniture,South,2,5200,10400
+2026-04-30,Phone,Electronics,East,4,18000,72000
+2026-05-01,Office Chair,Furniture,South,2,5200,10400
+2026-05-01,Phone,Electronics,West,3,18000,54000
+2026-05-03,Monitor,Electronics,West,3,9500,28500
+2026-05-04,Desk,Furniture,North,5,7800,39000
+2026-05-05,Laptop,Electronics,North,5,48000,240000
+2026-05-06,Headphones,Accessories,East,1,1500,1500
+2026-05-06,Headphones,Accessories,South,3,1500,4500
+2026-05-06,Laptop,Electronics,South,3,48000,144000
+2026-05-07,Headphones,Accessories,East,4,1500,6000
+2026-05-07,Laptop,Electronics,North,4,48000,192000
+2026-05-08,Headphones,Accessories,North,4,1500,6000
+2026-05-09,Headphones,Accessories,South,4,1500,6000
+2026-05-09,Phone,Electronics,West,3,18000,54000
+2026-05-09,Phone,Electronics,West,5,18000,90000
+2026-05-10,Desk,Furniture,North,1,7800,7800
+2026-05-11,Office Chair,Furniture,North,6,5200,31200
+2026-05-11,Office Chair,Furniture,South,3,5200,15600
+2026-05-13,Keyboard,Accessories,East,2,900,1800
+2026-05-13,Keyboard,Accessories,South,4,900,3600
+2026-05-14,Phone,Electronics,South,5,18000,90000
+2026-05-15,Monitor,Electronics,South,1,9500,9500
+2026-05-16,Desk,Furniture,East,1,7800,7800
+2026-05-16,Desk,Furniture,South,1,7800,7800
+2026-05-18,Headphones,Accessories,North,1,1500,1500
+2026-05-18,Headphones,Accessories,South,2,1500,3000
+2026-05-18,Keyboard,Accessories,South,2,900,1800
+2026-05-19,Monitor,Electronics,North,1,9500,9500
+2026-05-19,Phone,Electronics,East,4,18000,72000
+2026-05-22,Headphones,Accessories,West,5,1500,7500
+2026-05-23,Monitor,Electronics,South,6,9500,57000
+2026-05-24,Headphones,Accessories,South,3,1500,4500
+2026-05-24,Keyboard,Accessories,North,3,900,2700
+2026-05-24,Laptop,Electronics,North,1,48000,48000
+2026-05-24,Laptop,Electronics,North,6,48000,288000
+2026-05-26,Office Chair,Furniture,East,3,5200,15600
+2026-05-26,Office Chair,Furniture,North,4,5200,20800
+2026-05-26,Phone,Electronics,South,5,18000,90000
+2026-05-28,Keyboard,Accessories,South,1,900,900
+2026-05-29,Monitor,Electronics,South,3,9500,28500
+2026-05-29,Office Chair,Furniture,North,5,5200,26000
+2026-06-02,Monitor,Electronics,North,6,9500,57000
+2026-06-07,Office Chair,Furniture,South,2,5200,10400
+2026-06-09,Desk,Furniture,South,2,7800,15600
+2026-06-09,Laptop,Electronics,South,2,48000,96000
+2026-06-10,Headphones,Accessories,East,5,1500,7500
+2026-06-10,Monitor,Electronics,North,6,9500,57000
+2026-06-12,Monitor,Electronics,South,3,9500,28500
+2026-06-13,Headphones,Accessories,West,3,1500,4500
+2026-06-15,Laptop,Electronics,West,4,48000,192000
+2026-06-15,Phone,Electronics,South,4,18000,72000
+2026-06-16,Desk,Furniture,East,3,7800,23400
+2026-06-18,Office Chair,Furniture,West,2,5200,10400
+2026-06-19,Keyboard,Accessories,North,5,900,4500
+2026-06-21,Keyboard,Accessories,North,1,900,900
+2026-06-25,Keyboard,Accessories,North,1,900,900
+2026-06-25,Office Chair,Furniture,East,3,5200,15600
+2026-06-25,Phone,Electronics,South,6,18000,108000
+2026-06-29,Phone,Electronics,West,5,18000,90000
+2026-07-02,Desk,Furniture,East,3,7800,23400
+2026-07-02,Headphones,Accessories,South,4,1500,6000
+2026-07-02,Monitor,Electronics,North,1,9500,9500
+2026-07-02,Office Chair,Furniture,South,1,5200,5200
+2026-07-02,Phone,Electronics,North,1,18000,18000
+2026-07-03,Headphones,Accessories,South,3,1500,4500
+2026-07-03,Laptop,Electronics,South,2,48000,96000
+2026-07-03,Office Chair,Furniture,South,4,5200,20800
+2026-07-04,Headphones,Accessories,South,3,1500,4500
+2026-07-04,Phone,Electronics,West,6,18000,108000
+2026-07-05,Monitor,Electronics,South,2,9500,19000
+2026-07-06,Headphones,Accessories,South,1,1500,1500
+2026-07-06,Keyboard,Accessories,South,1,900,900
+2026-07-06,Laptop,Electronics,South,2,48000,96000
+2026-07-06,Monitor,Electronics,North,5,9500,47500
+2026-07-06,Office Chair,Furniture,East,2,5200,10400
+2026-07-07,Keyboard,Accessories,West,1,900,900
+2026-07-08,Monitor,Electronics,South,2,9500,19000
+2026-07-10,Laptop,Electronics,South,5,48000,240000
+2026-07-11,Desk,Furniture,South,4,7800,31200
+2026-07-11,Monitor,Electronics,South,4,9500,38000
+2026-07-12,Laptop,Electronics,South,4,48000,192000
+2026-07-15,Desk,Furniture,North,5,7800,39000
+2026-07-15,Laptop,Electronics,North,4,48000,192000
+2026-07-16,Headphones,Accessories,West,6,1500,9000
+2026-07-18,Desk,Furniture,South,6,7800,46800
+2026-07-20,Headphones,Accessories,East,4,1500,6000
+2026-07-21,Headphones,Accessories,South,5,1500,7500
+2026-07-22,Office Chair,Furniture,South,5,5200,26000
+2026-07-23,Office Chair,Furniture,East,3,5200,15600
+2026-07-24,Keyboard,Accessories,East,1,900,900
+2026-07-24,Keyboard,Accessories,East,2,900,1800
+2026-07-24,Laptop,Electronics,South,1,48000,48000
+2026-07-26,Monitor,Electronics,South,4,9500,38000
+2026-07-27,Keyboard,Accessories,East,2,900,1800
+2026-07-27,Keyboard,Accessories,East,3,900,2700
+2026-07-27,Monitor,Electronics,South,1,9500,9500
+2026-07-27,Office Chair,Furniture,North,2,5200,10400
+2026-07-27,Phone,Electronics,East,1,18000,18000
+2026-07-27,Phone,Electronics,West,5,18000,90000
+2026-07-29,Office Chair,Furniture,South,3,5200,15600
+2026-07-30,Headphones,Accessories,South,5,1500,7500
+2026-08-02,Monitor,Electronics,North,4,9500,38000
+2026-08-03,Keyboard,Accessories,West,3,900,2700
+2026-08-03,Laptop,Electronics,South,2,48000,96000
+2026-08-04,Monitor,Electronics,East,6,9500,57000
+2026-08-06,Laptop,Electronics,South,3,48000,144000
+2026-08-08,Laptop,Electronics,North,2,48000,96000
+2026-08-09,Phone,Electronics,South,1,18000,18000
+2026-08-12,Keyboard,Accessories,South,3,900,2700
+2026-08-13,Phone,Electronics,South,2,18000,36000
+2026-08-14,Office Chair,Furniture,East,1,5200,5200
+2026-08-14,Phone,Electronics,North,1,18000,18000
+2026-08-15,Keyboard,Accessories,South,5,900,4500
+2026-08-15,Monitor,Electronics,South,1,9500,9500
+2026-08-17,Keyboard,Accessories,South,4,900,3600
+2026-08-17,Keyboard,Accessories,South,6,900,5400
+2026-08-18,Phone,Electronics,South,1,18000,18000
+2026-08-19,Headphones,Accessories,South,3,1500,4500
+2026-08-19,Headphones,Accessories,West,2,1500,3000
+2026-08-22,Desk,Furniture,West,1,7800,7800
+2026-08-22,Desk,Furniture,West,6,7800,46800
+2026-08-22,Keyboard,Accessories,North,6,900,5400
+2026-08-23,Desk,Furniture,East,2,7800,15600
+2026-08-26,Headphones,Accessories,South,4,1500,6000
+2026-08-26,Headphones,Accessories,South,6,1500,9000
+2026-08-27,Phone,Electronics,North,3,18000,54000
+2026-08-27,Phone,Electronics,West,4,18000,72000
+2026-08-28,Laptop,Electronics,East,3,48000,144000
+2026-08-30,Headphones,Accessories,North,3,1500,4500
+2026-08-31,Keyboard,Accessories,South,4,900,3600
+2026-08-31,Laptop,Electronics,East,3,48000,144000
+2026-08-31,Office Chair,Furniture,South,6,5200,31200
+2026-09-01,Keyboard,Accessories,West,2,900,1800
+2026-09-01,Office Chair,Furniture,East,4,5200,20800
+2026-09-02,Keyboard,Accessories,West,2,900,1800
+2026-09-02,Phone,Electronics,North,4,18000,72000
+2026-09-04,Laptop,Electronics,North,4,48000,192000
+2026-09-05,Keyboard,Accessories,East,6,900,5400
+2026-09-05,Laptop,Electronics,South,4,48000,192000
+2026-09-05,Monitor,Electronics,West,1,9500,9500
+2026-09-06,Desk,Furniture,South,5,7800,39000
+2026-09-07,Headphones,Accessories,East,4,1500,6000
+2026-09-07,Phone,Electronics,South,6,18000,108000
+2026-09-11,Keyboard,Accessories,West,4,900,3600
+2026-09-12,Office Chair,Furniture,East,5,5200,26000
+2026-09-12,Phone,Electronics,North,1,18000,18000
+2026-09-13,Office Chair,Furniture,South,4,5200,20800
+2026-09-14,Phone,Electronics,South,5,18000,90000
+2026-09-15,Office Chair,Furniture,South,2,5200,10400
+2026-09-16,Desk,Furniture,South,1,7800,7800
+2026-09-16,Keyboard,Accessories,South,5,900,4500
+2026-09-16,Phone,Electronics,North,2,18000,36000
+2026-09-17,Headphones,Accessories,South,5,1500,7500
+2026-09-20,Headphones,Accessories,North,2,1500,3000
+2026-09-20,Laptop,Electronics,South,1,48000,48000
+2026-09-23,Keyboard,Accessories,East,5,900,4500
+2026-09-23,Monitor,Electronics,North,2,9500,19000
+2026-09-26,Headphones,Accessories,East,3,1500,4500
+2026-09-26,Keyboard,Accessories,East,1,900,900
+2026-09-26,Keyboard,Accessories,East,2,900,1800
+2026-09-26,Monitor,Electronics,South,3,9500,28500
+2026-09-27,Office Chair,Furniture,East,2,5200,10400
+2026-09-27,Office Chair,Furniture,South,2,5200,10400
+2026-09-28,Monitor,Electronics,West,2,9500,19000
+2026-09-28,Office Chair,Furniture,South,2,5200,10400
+2026-09-29,Desk,Furniture,North,2,7800,15600
+2026-10-02,Laptop,Electronics,West,6,48000,288000
+2026-10-04,Laptop,Electronics,North,5,48000,240000
+2026-10-06,Monitor,Electronics,East,2,9500,19000
+2026-10-09,Monitor,Electronics,East,2,9500,19000
+2026-10-09,Monitor,Electronics,East,6,9500,57000
+2026-10-09,Phone,Electronics,North,4,18000,72000
+2026-10-09,Phone,Electronics,South,3,18000,54000
+2026-10-10,Desk,Furniture,South,1,7800,7800
+2026-10-10,Headphones,Accessories,West,1,1500,1500
+2026-10-10,Phone,Electronics,East,5,18000,90000
+2026-10-10,Phone,Electronics,East,6,18000,108000
+2026-10-14,Desk,Furniture,South,6,7800,46800
+2026-10-15,Desk,Furniture,East,2,7800,15600
+2026-10-16,Laptop,Electronics,South,5,48000,240000
+2026-10-17,Monitor,Electronics,West,2,9500,19000
+2026-10-18,Phone,Electronics,South,5,18000,90000
+2026-10-20,Headphones,Accessories,North,6,1500,9000
+2026-10-26,Desk,Furniture,East,5,7800,39000
+2026-11-01,Desk,Furniture,South,6,7800,46800
+2026-11-01,Headphones,Accessories,East,5,1500,7500
+2026-11-02,Headphones,Accessories,East,3,1500,4500
+2026-11-03,Phone,Electronics,North,6,18000,108000
+2026-11-04,Laptop,Electronics,South,1,48000,48000
+2026-11-05,Desk,Furniture,West,6,7800,46800
+2026-11-06,Monitor,Electronics,North,4,9500,38000
+2026-11-07,Monitor,Electronics,North,3,9500,28500
+2026-11-08,Desk,Furniture,South,2,7800,15600
+2026-11-09,Laptop,Electronics,South,4,48000,192000
+2026-11-10,Desk,Furniture,East,5,7800,39000
+2026-11-13,Office Chair,Furniture,South,6,5200,31200
+2026-11-14,Monitor,Electronics,South,1,9500,9500
+2026-11-14,Monitor,Electronics,South,2,9500,19000
+2026-11-14,Office Chair,Furniture,West,2,5200,10400
+2026-11-15,Keyboard,Accessories,South,2,900,1800
+2026-11-17,Desk,Furniture,South,4,7800,31200
+2026-11-17,Monitor,Electronics,East,5,9500,47500
+2026-11-18,Headphones,Accessories,West,6,1500,9000
+2026-11-20,Headphones,Accessories,West,5,1500,7500
+2026-11-21,Laptop,Electronics,South,3,48000,144000
+2026-11-21,Monitor,Electronics,West,3,9500,28500
+2026-11-22,Headphones,Accessories,West,1,1500,1500
+2026-11-22,Phone,Electronics,North,2,18000,36000
+2026-11-24,Keyboard,Accessories,South,1,900,900
+2026-11-26,Desk,Furniture,East,3,7800,23400
+2026-11-26,Desk,Furniture,North,1,7800,7800
+2026-11-26,Laptop,Electronics,South,6,48000,288000
+2026-11-26,Phone,Electronics,South,1,18000,18000
+2026-11-26,Phone,Electronics,West,1,18000,18000
+2026-11-27,Headphones,Accessories,North,4,1500,6000
+2026-11-27,Office Chair,Furniture,South,3,5200,15600
+2026-11-28,Desk,Furniture,South,4,7800,31200
+2026-11-28,Headphones,Accessories,North,1,1500,1500
+2026-11-28,Keyboard,Accessories,East,6,900,5400
+2026-11-29,Headphones,Accessories,East,4,1500,6000
+2026-11-29,Headphones,Accessories,West,3,1500,4500
+2026-11-29,Laptop,Electronics,West,4,48000,192000
+2026-11-30,Phone,Electronics,North,1,18000,18000`;
+const $=id=>document.getElementById(id), DIMS=['region','category','product'];
+let data=[], picked={}, charts={};
+const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const num=v=>Number(String(v??'').replace(/[₹$,\s]/g,''))||0;
+function toDate(v){
+  if(Object.prototype.toString.call(v)==='[object Date]'){const d=new Date(v.getTime()+43200000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+  const s=String(v).trim();let m=s.match(/^(\d{4})[-\/](\d{1,2})/);
+  if(m)return m[1]+'-'+m[2].padStart(2,'0');
+  m=s.match(/^\d{1,2}[-\/](\d{1,2})[-\/](\d{4})/); // DD-MM-YYYY
+  return m?m[2]+'-'+m[1].padStart(2,'0'):null;
+}
+function parse(rows){
+  return rows.map(r=>{
+    const o={};for(const k in r)o[k.toLowerCase().replace(/[^a-z]/g,'')]=r[k];
+    const get=(...k)=>o[k.find(x=>o[x]!==undefined&&o[x]!=='')];
+    const qty=num(get('quantity','qty','units','unitssold')??1);
+    const rev=get('revenue','sales','totalsales','amount','total');
+    return {month:toDate(get('date','orderdate','saledate')??''),qty,
+      revenue:rev!==undefined?num(rev):qty*num(get('unitprice','price')),
+      region:String(get('region','city','state')??'All'),
+      category:String(get('category','segment')??'General'),
+      product:String(get('product','productname','item')??'')};
+  }).filter(r=>r.month&&r.product&&r.month.length===7);
+}
+function load(rows,name){
+  const d=parse(rows);
+  if(!d.length){$('msg').textContent='No usable rows found. The first row needs these headers: Date, Product, and either Revenue or Quantity with Unit Price.';return}
+  data=d;$('msg').textContent='';$('source').textContent=name+', '+d.length+' orders';
+  const months=[...new Set(d.map(r=>r.month))].sort();
+  for(const id of ['from','to']){$(id).replaceChildren(...months.map(m=>new Option(label(m),m)))}
+  $('to').value=months.at(-1);reset();
+}
+const label=m=>new Date(m+'-15').toLocaleString('en-IN',{month:'short',year:'2-digit'});
+function reset(){
+  DIMS.forEach(k=>picked[k]=new Set());
+  $('from').selectedIndex=0;$('to').selectedIndex=$('to').options.length-1;
+  DIMS.forEach(k=>$(k).replaceChildren(...[...new Set(data.map(r=>r[k]))].sort().map(v=>{
+    const b=document.createElement('button');b.textContent=v;b.setAttribute('aria-pressed','false');
+    b.onclick=()=>{const on=!picked[k].has(v);on?picked[k].add(v):picked[k].delete(v);b.setAttribute('aria-pressed',on);render()};
+    return b})));
+  render();
+}
+function sum(rows,key){const m={};rows.forEach(r=>m[r[key]]=(m[r[key]]||0)+r.revenue);return Object.entries(m)}
+function draw(id,type,entries,extra={}){
+  charts[id]?.destroy();
+  const css=getComputedStyle(document.documentElement);
+  Chart.defaults.color=css.getPropertyValue('--mute').trim();
+  Chart.defaults.borderColor=css.getPropertyValue('--line').trim();
+  const colors=['#2f6fe4','#12a594','#e9a23b','#dc5f6e','#8b6bd9','#4ba3c7','#7a9a3a'];
+  const round=type==='doughnut';
+  charts[id]=new Chart($(id),{type,data:{labels:entries.map(e=>e[0]),datasets:[{data:entries.map(e=>e[1]),
+    backgroundColor:type==='line'?'#2f6fe433':round?colors:'#2f6fe4',borderColor:type==='line'?'#2f6fe4':'transparent',
+    fill:true,tension:.3}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:round,position:'right'},
+      tooltip:{callbacks:{label:c=>inr(c.raw)}}},...extra}});
+}
+function render(){
+  const rows=data.filter(r=>r.month>=$('from').value&&r.month<=$('to').value&&DIMS.every(k=>!picked[k].size||picked[k].has(r[k])));
+  const total=rows.reduce((a,r)=>a+r.revenue,0), units=rows.reduce((a,r)=>a+r.qty,0);
+  const desc=(a,b)=>b[1]-a[1];
+  const months=sum(rows,'month').sort(), prods=sum(rows,'product').sort(desc), regs=sum(rows,'region').sort(desc), cats=sum(rows,'category').sort(desc);
+  $('kpis').replaceChildren(...[['Total revenue',inr(total)],['Units sold',units.toLocaleString('en-IN')],['Orders',rows.length.toLocaleString('en-IN')],['Average order value',inr(rows.length?total/rows.length:0)],['Top product',prods[0]?.[0]??'None']].map(([t,v])=>{
+    const c=document.createElement('div'),p=document.createElement('p'),b=document.createElement('b');
+    c.className='card';p.textContent=t;b.textContent=v;c.append(p,b);return c}));
+  draw('trend','line',months.map(([m,v])=>[label(m),v]));
+  draw('top','bar',prods.slice(0,5),{indexAxis:'y'});
+  draw('reg','doughnut',regs);
+  draw('cat','bar',cats);
+  const out=[];
+  if(!rows.length)out.push('No orders match these filters. Clear a filter to see results.');
+  else{
+    const best=[...months].sort(desc)[0];
+    out.push(`Best month: ${label(best[0])} with ${inr(best[1])}.`);
+    out.push(`${prods[0][0]} brings in ${(prods[0][1]/total*100||0).toFixed(1)}% of revenue.`);
+    out.push(`Strongest region: ${regs[0][0]}. Weakest: ${regs.at(-1)[0]}.`);
+    if(months.length>1){const [p,c]=months.slice(-2),g=(c[1]-p[1])/p[1]*100;
+      out.push(`Revenue ${g>=0?'rose':'fell'} ${Math.abs(g||0).toFixed(1)}% from ${label(p[0])} to ${label(c[0])}.`)}
+    out.push(`Lowest-selling product: ${prods.at(-1)[0]}. Review its price or promotion.`);
+  }
+  $('insights').replaceChildren(...out.map(t=>Object.assign(document.createElement('li'),{textContent:t})));
+}
+const rowsOf=wb=>{for(const n of wb.SheetNames){const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{defval:''});if(parse(r).length)return r}return[]};
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const wb=/\.csv$/i.test(f.name)?XLSX.read(await f.text(),{type:'string',raw:true}):XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+    load(rowsOf(wb),f.name);
+  }catch{$('msg').textContent='That file could not be read. Save it as .csv or .xlsx and import it again.'}
+  e.target.value='';
+};
+$('reset').onclick=reset;$('from').onchange=$('to').onchange=render;
+matchMedia('(prefers-color-scheme:dark)').onchange=render;
+new MutationObserver(render).observe(document.documentElement,{attributeFilter:['data-theme']});
+load(rowsOf(XLSX.read(SAMPLE,{type:'string',raw:true})),'Sample data');
+$('source').textContent='Showing sample data';
+</script>
+</body>
+</html>
