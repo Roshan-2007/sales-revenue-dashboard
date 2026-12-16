@@ -2,6 +2,8 @@
 
 An interactive dashboard that turns raw sales data into KPIs, trends and business insights. It is built in Excel and Power BI (DAX measures), plus a web version that opens in any browser.
 
+**Repository:** https://github.com/Roshan-2007/sales-revenue-dashboard
+
 **Live demo:** https://roshan-2007.github.io/sales-revenue-dashboard/
 
 ![Excel dashboard](screenshots/excel-dashboard.png)
