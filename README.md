@@ -6,7 +6,7 @@ An interactive dashboard that turns raw sales data into KPIs, trends and busines
 
 **Live demo:** https://roshan-2007.github.io/sales-revenue-dashboard/
 
-![Excel dashboard](screenshots/excel-dashboard.png)
+![Excel dashboard](https://github.com/Roshan-2007/sales-revenue-dashboard/blob/main/excel-dashboard.png)
 
 ## Objective
 
